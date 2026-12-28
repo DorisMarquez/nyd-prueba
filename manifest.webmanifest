@@ -1,0 +1,29 @@
+{
+  "name": "N y D: caja y reparto",
+  "short_name": "N y D",
+  "lang": "es-AR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#4b2350",
+  "theme_color": "#4b2350",
+  "icons": [
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Cargar movimiento", "url": "./index.html?cargar=1", "icons": [{ "src": "icono-192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": {
+    "action": "./compartir",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "text": "texto",
+      "files": [{ "name": "fotos", "accept": ["image/*", "application/pdf"] }]
+    }
+  }
+}
