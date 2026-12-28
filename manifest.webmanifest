@@ -1,7 +1,7 @@
 {
   "name": "N y D: caja y reparto",
   "short_name": "N y D",
-  "lang": "es-AR",
+  "lang": "es",
   "start_url": "./index.html",
   "scope": "./",
   "id": "./index.html",

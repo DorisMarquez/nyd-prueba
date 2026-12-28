@@ -1,5 +1,5 @@
 /* Motor de cálculo del Proyecto N y D.
-   Es el único lugar donde viven las reglas del PRD (secciones 3, 5 y 7).
+   Es el único lugar donde viven las reglas de reparto, cajas y arqueo.
    Lo usan la app, las pruebas y la planilla de Google, así nunca dan distinto.
    Todos los montos son enteros en CENTAVOS. */
 var Motor = (function () {
@@ -73,7 +73,7 @@ var Motor = (function () {
   };
   // Este es el catálogo de fábrica. N y D lo cambian desde la app (Más > Catálogo de conceptos):
   // cada cambio es un registro aparte (t: 'cat') que se superpone por id. Los movimientos guardan
-  // su propio texto y tipo, por eso nada de lo que se haga acá modifica el historial.
+  // su propio texto y tipo, por eso nada de lo que se haga aquí modifica el historial.
   Object.keys(CATALOGO).forEach(function (u) {
     CATALOGO[u].forEach(function (c) {
       c.unidad = u; if (c.otros) c.fijo = 1;
@@ -99,10 +99,10 @@ var Motor = (function () {
   }
   function limpio(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
   function validarConcepto(r, cambios) {
-    if (!UNIDADES[r.unidad]) return 'Elegí la unidad.';
-    if (!limpio(r.d)) return 'Escribí el nombre.';
+    if (!UNIDADES[r.unidad]) return 'Elige la unidad.';
+    if (!limpio(r.d)) return 'Escribe el nombre.';
     if (String(r.d).length > 80) return 'El nombre es demasiado largo.';
-    if (PERMITIDOS[r.unidad].indexOf(r.tipo) < 0) return 'Elegí el tipo.';
+    if (PERMITIDOS[r.unidad].indexOf(r.tipo) < 0) return 'Elige el tipo.';
     if (r.caja && CAJAS.indexOf(r.caja) < 0) return 'Esa caja no existe.';
     var fijo = CATALOGO[r.unidad].filter(function (c) { return c.fijo && c.id === r.id; })[0];
     if (fijo) return '"' + fijo.d + '" está protegido y no se puede cambiar.';
@@ -111,7 +111,7 @@ var Motor = (function () {
     if (cambios && catalogo(r.unidad, cambios).activos.some(function (c) { return c.id !== r.id && limpio(c.d) === limpio(r.d); })) return 'Ya hay un concepto con ese nombre en esta unidad.';
     return '';
   }
-  // "Otros N1" o "Otros N1: arreglo del freezer". Devuelve el botón del catálogo que le corresponde.
+  // "Otros N1" o "Otros N1: reparación del congelador". Devuelve el botón del catálogo que le corresponde.
   function botonDe(u, detalle) {
     return CATALOGO[u].filter(function (c) { return c.d === detalle || (c.otros && String(detalle).indexOf(c.d + ': ') === 0); })[0];
   }
@@ -129,9 +129,8 @@ var Motor = (function () {
     return (m.tipo === T.GAS || m.tipo === T.COM) && (esNegocio(m.unidad) || m.unidad === 'P1');
   }
   // Regla de oro: sin foto no se descuenta del negocio ni del hogar.
-  // La plata igual salió de la caja, así que queda a cargo de quien la gastó.
-  // "exento" se usa solo en los 15 registros de prueba del PRD.
-  function sinRespaldo(m) { return pideFoto(m) && !m.foto && !m.exento; }
+  // El dinero igual salió de la caja, así que queda a cargo de quien lo gastó.
+  function sinRespaldo(m) { return pideFoto(m) && !m.foto; }
 
   function validar(m) {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(m.fecha || '')) return 'Falta la fecha.';
@@ -159,7 +158,7 @@ var Motor = (function () {
     if (m.tipo === T.INI || m.tipo === T.TRA) return;       // solo mueven cajas
     if (sinRespaldo(m)) { x[m.resp].sinFoto += m.monto; return; }
     // Un adelanto personal cargado dentro de un negocio o del hogar (vía "Otros")
-    // no es gasto de esa unidad: se descuenta entero a quien sacó la plata.
+    // no es gasto de esa unidad: se descuenta entero a quien retiró el dinero.
     if (m.tipo === T.ADE && m.unidad !== 'P2' && m.unidad !== 'P3') { x[m.resp].adelantos += m.monto; return; }
     if (esNegocio(m.unidad)) {
       var n = x.negocios[m.unidad];
@@ -235,10 +234,15 @@ var Motor = (function () {
     return d.toISOString().slice(0, 10);
   }
   function diasEntre(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+  var MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function rangoSemana(l) {
+    var c = function (f) { return Number(f.slice(8)) + ' ' + MES3[f.slice(5, 7) - 1]; };
+    return 'del ' + c(l) + ' al ' + c(sumarDias(l, 6));
+  }
   function lunesDe(f) { return sumarDias(f, -((new Date(f + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
 
   /* ---------- Arqueo semanal del auto ---------- */
-  // Salidas de las cajas de D en la semana que pueden haber usado la plata del auto.
+  // Salidas de las cajas de D en la semana que pueden haber usado el dinero del auto.
   function salidasArqueo(movs, lunes, idPropio) {
     var dom = sumarDias(lunes, 6);
     return vivos(movs).filter(function (m) {
@@ -282,12 +286,12 @@ var Motor = (function () {
     var dom = sumarDias(a.semana, 6);
     return { id: 'adl-' + a.semana, fecha: hoy < dom && hoy >= a.semana ? hoy : dom, resp: 'D', unidad: 'P3',
       detalle: 'Faltante / Adelanto Caja D', tipo: T.ADE, caja: ed, monto: r.aRegistrar,
-      obs: 'Arqueo semanal del auto, semana del ' + a.semana };
+      obs: 'Arqueo semanal del auto, ' + rangoSemana(a.semana) };
   }
 
-  /* ---------- Heladera (N1): avisar con 4 días de anticipación ---------- */
+  /* ---------- Stock de congelados (N1): avisar con 4 días de anticipación ---------- */
   var ANTICIPACION = 4;
-  function heladera(p, hoy) {
+  function stock(p, hoy) {
     var porDia = p.semanal / 7, quedan = Math.max(0, p.cant - Math.max(0, diasEntre(p.contado, hoy)) * porDia);
     if (!(porDia > 0)) return { quedan: quedan, dias: null, alerta: quedan <= 0 };
     var dias = Math.floor(quedan / porDia + 1e-9), fin = sumarDias(hoy, dias);
@@ -300,61 +304,27 @@ var Motor = (function () {
     var a = Math.round(total * p2 / s); return [a, total - a];
   }
 
-  /* ---------- Los 15 registros de prueba y el benchmark (PRD, sección 7) ---------- */
-  function prueba() {
-    return [
-      ['2026-10-01', 'N', 'F1', 'Saldo Inicial Corte Día 0', T.INI, 'Mercado Pago Hija M', 100000],
-      ['2026-10-15', 'N', 'N1', 'Venta Congelados (Directo / Instagram)', T.ING, 'Mercado Pago N', 180000],
-      ['2026-10-20', 'D', 'N3', 'Alquiler Semanal Auto', T.GAS, 'Mercado Pago D', 300000],
-      ['2026-10-28', 'N', 'P1', 'Supermercado / Alimentos / Higiene', T.GAS, 'Mercado Pago Hija M', 160000],
-      ['2026-11-10', 'N', 'N2', 'Ventas Tienda (Mercado Libre / Web)', T.ING, 'Mercado Pago Hijo J', 350000],
-      ['2026-11-18', 'D', 'P3', 'Envío Remesa Familiar D', T.ADE, 'Mercado Pago D', 90000],
-      ['2026-12-26', 'N', 'N1', 'Venta Congelados (Directo / Instagram)', T.ING, 'Caja Efectivo N', 120000],
-      ['2026-12-26', 'N', 'N2', 'Reposición Mercadería Proveedores', T.COM, 'Mercado Pago Hijo J', 80000],
-      ['2026-12-26', 'N', 'N2', 'Ventas Tienda (Mercado Libre / Web)', T.ING, 'Mercado Pago Hijo J', 200000],
-      ['2026-12-26', 'D', 'N3', 'Carga Nafta / GNC', T.GAS, 'Caja Efectivo D', 30000],
-      ['2026-12-26', 'N', 'N4', 'Alquiler y Expensas Local', T.GAS, 'Banco Santander N', 150000],
-      ['2026-12-26', 'N', 'P1', 'Alquiler y Expensas Departamento', T.GAS, 'Mercado Pago D', 140000],
-      ['2026-12-26', 'N', 'N4', 'Liquidación Casas de Envío', T.ING, 'Banco Santander N', 220000],
-      ['2026-12-26', 'D', 'N3', 'Cobro Viajes / Flex Uber', T.ING, 'Caja Efectivo D', 160000],
-      ['2026-12-26', 'D', 'P3', 'Faltante / Adelanto Caja D', T.ADE, 'Caja Efectivo D', 15000]
-    ].map(function (f, i) {
-      return { t: 'mov', id: 'prueba-' + (i < 9 ? '0' : '') + (i + 1), fecha: f[0], resp: f[1], unidad: f[2], detalle: f[3],
-        tipo: f[4], caja: f[5], monto: f[6] * 100, obs: '', foto: null, exento: true, por: f[1], creado: i, mod: i };
-    });
+  // Nombre que tiene hoy el botón con que se cargó un movimiento (el original no se toca).
+  function conceptoActual(m, cambios) {
+    var c = catalogo(m.unidad, cambios), todos = c.activos.concat(c.bajas), b = botonDe(m.unidad, m.detalle);
+    var id = m.concepto || (b && b.id), x = todos.filter(function (t) { return t.id === id; })[0];
+    return x ? x.d : m.detalle;
   }
 
-  // Devuelve cada valor del benchmark como [qué, esperado, obtenido] en centavos.
-  function verificar(movs) {
-    var o = calcular(movs, '2026-10'), n = calcular(movs, '2026-11'), d = calcular(movs, '2026-12');
-    var f = function (x, k) { return x.negocios[k].flujo; };
-    var filas = [
-      ['Octubre: flujo neto negocios', -120000, o.flujoTotal], ['Octubre: flujo N1', 180000, f(o, 'N1')],
-      ['Octubre: flujo N3', -300000, f(o, 'N3')], ['Octubre: ganancia 50% c/u', -60000, o.ganancia],
-      ['Octubre: 50% hogar', 80000, o.hogar], ['Octubre: resultado N', -140000, o.N.resultado],
-      ['Octubre: resultado D', -140000, o.D.resultado],
-      ['Noviembre: flujo neto negocios', 350000, n.flujoTotal], ['Noviembre: flujo N2', 350000, f(n, 'N2')],
-      ['Noviembre: ganancia 50% c/u', 175000, n.ganancia], ['Noviembre: resultado N', 175000, n.N.resultado],
-      ['Noviembre: acumulado N', 35000, n.N.saldo], ['Noviembre: resultado D', 85000, n.D.resultado],
-      ['Noviembre: acumulado D', -55000, n.D.saldo],
-      ['Diciembre: flujo neto negocios', 440000, d.flujoTotal], ['Diciembre: flujo N1', 120000, f(d, 'N1')],
-      ['Diciembre: flujo N2', 120000, f(d, 'N2')], ['Diciembre: flujo N3', 130000, f(d, 'N3')],
-      ['Diciembre: flujo N4', 70000, f(d, 'N4')], ['Diciembre: ganancia 50% c/u', 220000, d.ganancia],
-      ['Diciembre: 50% hogar', 70000, d.hogar], ['Diciembre: resultado N', 150000, d.N.resultado],
-      ['Saldo real disponible N', 185000, d.N.saldo], ['Diciembre: resultado D', 135000, d.D.resultado],
-      ['Saldo real disponible D', 80000, d.D.saldo]
-    ];
-    [['Caja Efectivo D', 115000], ['Caja Efectivo N', 120000], ['Mercado Pago D', -530000], ['Mercado Pago N', 180000],
-      ['Banco Santander N', 70000], ['Mercado Pago Hija M', -60000], ['Mercado Pago Hijo J', 470000]]
-      .forEach(function (c) { filas.push([c[0], c[1], d.cajas[c[0]]]); });
-    filas.push(['Total de las 7 cajas', 365000, d.totalCajas]);
-    return filas.map(function (x) { return { que: x[0], esperado: x[1] * 100, obtenido: x[2], ok: x[1] * 100 === x[2] }; });
+  // Compara los cálculos con valores obtenidos por separado: control = [[qué, mes, ruta, centavos]].
+  function verificar(movs, control) {
+    var c = {};
+    return control.map(function (f) {
+      var v = c[f[1]] || (c[f[1]] = calcular(movs, f[1]));
+      f[2].forEach(function (k) { v = v[k]; });
+      return { que: f[0], esperado: f[3], obtenido: v, ok: v === f[3] };
+    });
   }
 
   return { UNIDADES: UNIDADES, NEGOCIOS: NEGOCIOS, CAJAS: CAJAS, T: T, PERMITIDOS: PERMITIDOS, CATALOGO: CATALOGO, botonDe: botonDe, catalogo: catalogo, validarConcepto: validarConcepto,
     nombre: nombre, esNegocio: esNegocio, signo: signo, pideFoto: pideFoto, sinRespaldo: sinRespaldo, validar: validar,
     calcular: calcular, meses: meses, sumarDias: sumarDias, diasEntre: diasEntre, lunesDe: lunesDe,
-    arqueo: arqueo, movAdelanto: movAdelanto, heladera: heladera, repartirFlex: repartirFlex,
-    prueba: prueba, verificar: verificar };
+    arqueo: arqueo, movAdelanto: movAdelanto, stock: stock, repartirFlex: repartirFlex,
+    conceptoActual: conceptoActual, rangoSemana: rangoSemana, verificar: verificar };
 })();
 if (typeof module !== 'undefined') module.exports = Motor;
