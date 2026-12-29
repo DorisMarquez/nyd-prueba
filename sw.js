@@ -1,5 +1,5 @@
 /* Hace que la app abra sin señal y que reciba fotos compartidas desde WhatsApp (Android). */
-const VERSION = 'nyd-4';
+const VERSION = 'nyd-5';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'motor.js', 'app.js', 'ejemplo.js', 'letra.woff2', 'manifest.webmanifest',
   'icono-180.png', 'icono-192.png', 'icono-512.png'];
 
